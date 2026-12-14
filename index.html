@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>IPSC Dry-Fire Simulator</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://w3.org' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>">
+  <link rel="stylesheet" href="./css/styles.css">
+  <!-- Подключение библиотек MQTT и QRCode -->
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+<div id="remote-banner" class="remote-banner" style="display: none;">
+  <span>📱 Пульт управления подключен к ТВ</span>
+</div>
+
+<div class="app-layout">
+  <aside id="sidebar" class="sidebar">
+    <div class="brand-header">
+      <h1>🎯 IPSC DRY-FIRE</h1>
+      <div class="mode-tabs">
+        <button id="tab-local" class="tab-btn active" type="button">Обычный режим</button>
+        <button id="tab-tv" class="tab-btn" type="button">Экран ТВ (QR)</button>
+      </div>
+      <div class="local-status-pill">
+        <span class="dot"></span>
+        <span id="sidebar-conn-label">Локально</span>
+      </div>
+    </div>
+
+    <div class="sidebar-scroll">
+      <div class="control-section">
+        <h3>Режим тренировки</h3>
+        <div class="field">
+          <span class="field-label">Тип упражнения</span>
+          <div class="pill-grid cols-2" data-group="mode">
+            <button type="button" class="pill-btn active" data-value="series">Серия (1–8 мишеней)</button>
+            <button type="button" class="pill-btn" data-value="sequential">Последовательно (1 мишень)</button>
+          </div>
+        </div>
+
+        <div id="series-controls">
+          <label class="field">
+            <div class="field-row">
+              <span>Мишеней в серии</span>
+              <strong id="target-count-val">3</strong>
+            </div>
+            <input id="target-count" type="range" min="1" max="8" step="1" value="3">
+          </label>
+
+          <label class="checkbox-row">
+            <span>Показывать порядок поражения</span>
+            <input id="show-order" type="checkbox" checked>
+          </label>
+        </div>
+
+        <div id="seq-controls" style="display: none;">
+          <label class="field">
+            <div class="field-row">
+              <span>Время показа (сек)</span>
+              <strong id="seq-duration-val">1.5 с</strong>
+            </div>
+            <input id="seq-duration" type="range" min="0.4" max="5.0" step="0.1" value="1.5">
+          </label>
+        </div>
+      </div>
+
+      <div class="control-section">
+        <h3>Типы мишеней</h3>
+        <div class="pill-grid cols-3">
+          <button type="button" id="btn-type-cardboard" class="pill-btn active">Картон<br>IPSC</button>
+          <button type="button" id="btn-type-popper" class="pill-btn active">Поппер</button>
+          <button type="button" id="btn-type-plate" class="pill-btn active">Тарелка</button>
+        </div>
+        <p class="hint">В последовательном режиме используется первая выбранная мишень.</p>
+      </div>
+
+      <div class="control-section">
+        <h3>Таймер и звук</h3>
+        <label class="field">
+          <div class="field-row">
+            <span>Пар-тайм (сек)</span>
+            <strong id="par-time-val">3.0 с</strong>
+          </div>
+          <input id="par-time" type="range" min="0.5" max="15.0" step="0.1" value="3.0">
+        </label>
+
+        <label class="field">
+          <div class="field-row">
+            <span>Пауза между сериями</span>
+            <strong id="pause-time-val">2.5 с</strong>
+          </div>
+          <input id="pause-time" type="range" min="0.5" max="10.0" step="0.1" value="2.5">
+        </label>
+
+        <div class="field">
+          <span class="field-label">Задержка старта</span>
+          <div class="pill-grid cols-3" data-group="startDelay">
+            <button type="button" class="pill-btn active" data-value="random">Случайная<br>(1.5–3.5 с)</button>
+            <button type="button" class="pill-btn" data-value="fixed">Фикс. 2.0<br>сек</button>
+            <button type="button" class="pill-btn" data-value="instant">Мгновенно</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="field-label">Звук таймера</span>
+          <div class="pill-grid cols-2" data-group="soundMode">
+            <button type="button" class="pill-btn active" data-value="both">ТВ + Пульт</button>
+            <button type="button" class="pill-btn" data-value="tv">Только ТВ</button>
+            <button type="button" class="pill-btn" data-value="remote">Только Пульт</button>
+            <button type="button" class="pill-btn" data-value="none">Без звука</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="control-section">
+        <h3>Калибровка масштаба</h3>
+        <label class="field">
+          <div class="field-row">
+            <span>Диагональ ТВ (дюймы)</span>
+            <strong id="tv-diagonal-val">55"</strong>
+          </div>
+          <input id="tv-diagonal" type="range" min="24" max="100" step="1" value="55">
+        </label>
+
+        <label class="field">
+          <div class="field-row">
+            <span>Дистанция до ТВ (м)</span>
+            <strong id="tv-distance-val">5.0 м</strong>
+          </div>
+          <input id="tv-distance" type="range" min="1.0" max="25.0" step="0.5" value="5.0">
+        </label>
+      </div>
+    </div>
+
+    <div class="sidebar-footer">
+      <button id="btn-start" class="btn-start" type="button">СТАРТ 🔊</button>
+    </div>
+  </aside>
+
+  <main class="stage-wrapper">
+    <header class="hud-bar">
+      <div class="hud-left">
+        <button id="btn-back-settings" class="btn-back-settings" type="button">← Настройки</button>
+        <span class="badge">Масштаб: <strong id="scale-badge">55" / 5.0 м</strong></span>
+        <span class="badge">Повторов: <strong id="reps-badge">0</strong></span>
+      </div>
+      <div class="hud-right">
+        <div id="status-text" class="status-text">Готов к тренировке</div>
+        <button id="btn-unlock-audio" class="btn-audio" type="button">🔊 Включить звук на ТВ</button>
+      </div>
+    </header>
+
+    <div id="arena" class="arena"></div>
+
+    <div id="tv-qr-panel" class="tv-qr-panel">
+      <div id="qr-code" class="qr-box"></div>
+      <div class="qr-info">
+        <div class="qr-title">Пульт с телефона</div>
+        <div class="qr-room">Код комнаты: <strong id="room-code-display">----</strong></div>
+        <div id="conn-status" class="conn-status">Ожидание подключения...</div>
+        <div class="qr-hint">Отсканируйте QR камерой смартфона</div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script type="module" src="./js/app.js"></script>
+</body>
+</html>
+
